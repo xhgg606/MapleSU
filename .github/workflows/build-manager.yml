@@ -90,10 +90,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $locked = Get-Content -LiteralPath .github/release-inputs.json -Raw | ConvertFrom-Json
-          Write-Output "Restoring $($locked.asset) from $($locked.tag)"
-          gh release download $locked.tag --repo $env:GITHUB_REPOSITORY --pattern $locked.asset --dir $env:RUNNER_TEMP
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        $locked = Get-Content -LiteralPath .github/release-inputs.json -Raw | ConvertFrom-Json
+          $zip = Join-Path $env:RUNNER_TEMP $locked.asset
+          gh release download $locked.tag --repo $env:GITHUB_REPOSITORY --pattern $locked.asset --dir $env:RUNNER_TEMP 2>$null
+          if (-not (Test-Path -LiteralPath $zip)) {
+            Write-Output "::notice::release $($locked.tag) 资产不存在，改用仓库内 runtime/maplesu-sdk 与 jniLibs"
+            exit 0
+          }
           python tools/restore_release_inputs.py --archive (Join-Path $env:RUNNER_TEMP $locked.asset) --github-env $env:GITHUB_ENV
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Fetch native extractor Rust dependencies
@@ -163,3 +166,6 @@ jobs:
           path: |
             manager/build/outputs/apk/**/*.apk
             manager/build/outputs/mapping/release/mapping.txt
+        if ([string]::IsNullOrWhiteSpace($env:MAPLESU_RELEASE_NORMAL_PAYLOAD)) {
+            $env:MAPLESU_RELEASE_NORMAL_PAYLOAD = Join-Path $PWD 'manager/src/main/jniLibs'
+          }
